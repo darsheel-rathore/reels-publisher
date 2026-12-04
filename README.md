@@ -12,7 +12,22 @@ reels/
     .published.json  (written by the tool: post ids/links)
 ```
 
-## Use
+## Web UI (easiest)
+
+```powershell
+python -m publisher web
+```
+
+This opens http://127.0.0.1:8000. From there you can:
+- **New reel**: drop the video, write the caption and hashtags, answer the compliance questions, then **Save & preview**.
+- **Preview**: see the caption, title and format for each platform, plus any warnings or blockers.
+- **Publish**: confirm, then watch each platform's progress and get the post links.
+- **Accounts**: connect YouTube, LinkedIn and your Facebook Page, and check token expiry.
+
+The server listens only on `127.0.0.1`, and every action that changes something
+needs a per-run token, so other websites can't trigger a publish.
+
+## Command line
 
 ```powershell
 # 1. new reel

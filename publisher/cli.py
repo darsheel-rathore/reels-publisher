@@ -1,5 +1,6 @@
 """Command line:
 
+    python -m publisher web                      # local web UI on http://127.0.0.1:8000
     python -m publisher auth youtube|linkedin|facebook
     python -m publisher status
     python -m publisher check   reels/<folder>
@@ -11,7 +12,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import media, state
+from . import media, service, state
 from .config import ConfigError
 from .http import PublishError
 from .post import PLATFORMS, Post, PostError, load_post
@@ -30,52 +31,47 @@ def _targets(post: Post, only: str | None) -> list[str]:
     bad = [p for p in chosen if p not in PLATFORMS]
     if bad:
         raise SystemExit(f"Unknown platform(s): {bad}")
-    return [p for p in chosen if p in post.platforms] or chosen
+    return chosen
 
 
-def _preview(post: Post, targets: list[str], info: media.MediaInfo | None) -> bool:
+def _preview(post: Post, targets: list[str]) -> bool:
     """Print what will be posted. Returns False if any platform has blocking errors."""
+    report = service.inspect(post, targets)
+    info = report["info"]
     print(f"\nReel: {post.name}  ({post.video.name})")
     if info:
-        print(f"  {info.width}x{info.height}, {info.duration:.1f}s, {info.size / media.MB:.1f} MB, "
-              f"{info.vcodec}/{info.acodec}")
+        print(f"  {info['width']}x{info['height']}, {info['duration']:.1f}s, {info['size'] / media.MB:.1f} MB, "
+              f"{info['vcodec']}/{info['acodec']}")
     print(f"  AI-generated: {post.ai_generated}   Made for kids: {post.made_for_kids}   "
           f"Rights confirmed: {post.rights_confirmed}")
-    done = state.load(post.folder)
-    ok = True
-    for p in targets:
-        errors, warnings = media.check(p, info)
-        mark = "ALREADY POSTED" if p in done else ("BLOCKED" if errors else "ready")
-        print(f"\n--- {p} [{mark}]")
-        if p == "youtube":
-            print(f"  title: {post.youtube_title()}")
-            print(f"  privacy: {post.youtube.get('privacy', 'public')}")
-        text = post.text_for(p)
-        print("  caption: " + text.replace("\n", "\n           "))
-        for w in warnings:
+    for p in report["platforms"]:
+        mark = "ALREADY POSTED" if p["published"] else ("BLOCKED" if p["errors"] else "ready")
+        print(f"\n--- {p['platform']} [{mark}]")
+        if "title" in p:
+            print(f"  title: {p['title']}")
+            print(f"  privacy: {p['privacy']}")
+        print("  caption: " + p["caption"].replace("\n", "\n           "))
+        for w in p["warnings"]:
             print(f"  ! {w}")
-        for e in errors:
+        for e in p["errors"]:
             print(f"  X {e}")
-        if p in done:
-            print(f"  -> {done[p].get('url')} ({done[p].get('published_at')})")
-        ok = ok and not errors
+        if p["published"]:
+            print(f"  -> {p['published'].get('url')} ({p['published'].get('published_at')})")
     print()
-    return ok
+    return report["ok"]
 
 
 def cmd_check(args) -> int:
     post = load_post(args.folder)
-    info = media.probe(post.video)
-    ok = _preview(post, _targets(post, args.only), info)
+    ok = _preview(post, _targets(post, args.only))
     print("Looks good. Run `publish` to post." if ok else "Fix the X items above before publishing.")
     return 0 if ok else 1
 
 
 def cmd_publish(args) -> int:
     post = load_post(args.folder)
-    info = media.probe(post.video)
     targets = _targets(post, args.only)
-    if not _preview(post, targets, info):
+    if not _preview(post, targets):
         print("Not publishing: fix the X items above.")
         return 1
 
@@ -91,21 +87,8 @@ def cmd_publish(args) -> int:
             print("Cancelled.")
             return 1
 
-    registry = _platforms_module()
-    failed = []
-    for p in todo:
-        print(f"\n==> {p}")
-        try:
-            result = registry[p].publish(post, info)
-        except (PublishError, ConfigError) as exc:
-            print(f"  FAILED: {exc}")
-            failed.append(p)
-            continue
-        state.record(post.folder, p, result)
-        print(f"  done: {result.get('url')}")
-        if result.get("note"):
-            print(f"  NOTE: {result['note']}")
-
+    results = service.publish(post, todo, force=args.force)
+    failed = [p for p, r in results.items() if r["status"] == "failed"]
     if failed:
         print(f"\nFailed: {', '.join(failed)}. Successful platforms are saved; re-run `publish` to retry only the failed ones.")
         return 1
@@ -124,12 +107,23 @@ def cmd_status(args) -> int:
     return 0
 
 
+def cmd_web(args) -> int:
+    from .web.app import run
+    run(port=args.port, open_browser=not args.no_browser)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # Hindi captions on Windows consoles
     ap = argparse.ArgumentParser(prog="python -m publisher", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
+
+    w = sub.add_parser("web", help="open the local web UI")
+    w.add_argument("--port", type=int, default=8000)
+    w.add_argument("--no-browser", action="store_true")
+    w.set_defaults(func=cmd_web)
 
     a = sub.add_parser("auth", help="connect an account (one-time per platform)")
     a.add_argument("platform", choices=PLATFORMS)
@@ -154,6 +148,6 @@ def main(argv: list[str] | None = None) -> int:
     except PostError as exc:
         print(f"post.yaml problems:\n{exc}")
         return 2
-    except ConfigError as exc:
-        print(f"Setup needed: {exc}")
+    except (ConfigError, PublishError) as exc:
+        print(f"Error: {exc}")
         return 2

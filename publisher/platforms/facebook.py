@@ -31,17 +31,11 @@ PERMISSIONS = "pages_show_list,pages_read_engagement,pages_manage_posts"
 
 # ---------------------------------------------------------------- auth
 
-def authorize() -> None:
+def list_pages(short_token: str) -> list[dict]:
+    """Swap a short-lived user token for Page tokens. Returns Pages incl. their tokens."""
     app_id = env("META_APP_ID", required=True)
     app_secret = env("META_APP_SECRET", required=True)
-
-    print(
-        "1. Open https://developers.facebook.com/tools/explorer/\n"
-        "2. Pick your app (top right), then 'User Token'.\n"
-        f"3. Add permissions: {PERMISSIONS}\n"
-        "4. Click 'Generate Access Token', approve, and copy the token.\n"
-    )
-    short_token = getpass.getpass("Paste the user access token (input hidden): ").strip()
+    short_token = short_token.strip()
     if not short_token:
         raise ConfigError("No token pasted.")
 
@@ -60,6 +54,23 @@ def authorize() -> None:
     }, timeout=30), "Meta list pages")).get("data", [])
     if not pages:
         raise ConfigError("No Facebook Pages found for this user. The API can only post to Pages, not profiles.")
+    return pages
+
+
+def save_page(page: dict) -> None:
+    if "CREATE_CONTENT" not in page.get("tasks", []):
+        raise ConfigError(f"You lack CREATE_CONTENT on Page '{page['name']}'.")
+    save_json(TOKEN_FILE, {"page_id": page["id"], "page_name": page["name"], "page_token": page["access_token"]})
+
+
+def authorize() -> None:
+    print(
+        "1. Open https://developers.facebook.com/tools/explorer/\n"
+        "2. Pick your app (top right), then 'User Token'.\n"
+        f"3. Add permissions: {PERMISSIONS}\n"
+        "4. Click 'Generate Access Token', approve, and copy the token.\n"
+    )
+    pages = list_pages(getpass.getpass("Paste the user access token (input hidden): "))
 
     wanted = env("FACEBOOK_PAGE_ID")
     page = next((p for p in pages if p["id"] == wanted), None) if wanted else None
@@ -68,10 +79,7 @@ def authorize() -> None:
             print(f"  {i}. {p['name']} ({p['id']})")
         choice = input("Which Page? number: ").strip()
         page = pages[int(choice) - 1]
-    if "CREATE_CONTENT" not in page.get("tasks", []):
-        raise ConfigError(f"You lack CREATE_CONTENT on Page '{page['name']}'.")
-
-    save_json(TOKEN_FILE, {"page_id": page["id"], "page_name": page["name"], "page_token": page["access_token"]})
+    save_page(page)
     print(f"Facebook authorized for Page '{page['name']}'.")
 
 

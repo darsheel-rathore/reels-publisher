@@ -31,11 +31,13 @@ def probe(path: Path) -> MediaInfo | None:
     """Return MediaInfo, or None if ffprobe is not installed."""
     if shutil.which("ffprobe") is None:
         return None
-    out = subprocess.run(
+    proc = subprocess.run(
         ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)],
-        capture_output=True, text=True, check=True,
-    ).stdout
-    data = json.loads(out)
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if proc.returncode != 0:
+        raise ValueError((proc.stderr or "ffprobe failed").strip().splitlines()[-1])
+    data = json.loads(proc.stdout)
     v = next((s for s in data["streams"] if s.get("codec_type") == "video"), None)
     a = next((s for s in data["streams"] if s.get("codec_type") == "audio"), None)
     if v is None:

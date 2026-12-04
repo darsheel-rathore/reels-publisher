@@ -1,6 +1,7 @@
 requests>=2.32
 PyYAML>=6.0
 python-dotenv>=1.0
+Flask>=3.0
 google-api-python-client>=2.150
 google-auth>=2.35
 google-auth-oauthlib>=1.2
