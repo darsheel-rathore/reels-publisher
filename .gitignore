@@ -1,0 +1,17 @@
+# secrets & tokens
+.env
+.secrets/
+*client_secret*.json
+
+# videos are big - keep them out of git (or use Git LFS)
+reels/**/*.mp4
+reels/**/*.mov
+reels/**/*.m4v
+
+# publish log per reel (contains post ids only; commit it if you like)
+# reels/**/.published.json
+
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

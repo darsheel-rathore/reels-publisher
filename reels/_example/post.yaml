@@ -1,0 +1,39 @@
+# One folder per reel: put video.mp4 (your ORIGINAL export, not a download
+# from Instagram) next to this file, then:
+#   python -m publisher check   reels/<folder>
+#   python -m publisher publish reels/<folder>
+
+caption: |
+  3 habits that changed how I code 👇
+  Which one do you already follow?
+
+hashtags: [coding, productivity, developer]
+
+platforms: [youtube, linkedin, facebook]
+
+# ---- compliance answers: required for every reel ----------------------
+# true = I own or have licensed ALL footage + music for YouTube, LinkedIn
+# and Facebook. Instagram's in-app music library does NOT count.
+rights_confirmed: true
+# true if realistic AI-generated or digitally altered people/scenes/voices.
+# Sets YouTube's synthetic-media flag and adds a visible label to captions.
+ai_generated: false
+# YouTube (COPPA): is this content made for children?
+made_for_kids: false
+# ai_label: "AI-generated / digitally altered content."   # optional custom text
+
+# ---- per-platform overrides (all optional) ------------------------------
+youtube:
+  title: "3 coding habits that changed everything #Shorts"   # max 100 chars, no < >
+  privacy: public            # public | unlisted | private
+  category_id: "28"          # 28 Science & Technology, 22 People & Blogs, 27 Education
+  # tags: [coding, python]   # defaults to hashtags
+  # language: hi
+  # description: "different text for YouTube"
+
+linkedin:
+  visibility: PUBLIC         # PUBLIC | CONNECTIONS
+  # commentary: "a more professional caption for LinkedIn"
+
+facebook:
+  # description: "different text for Facebook"
